@@ -1,71 +1,89 @@
-# Text-to-Mp3-Convert
+# Text to MP3
 
-This project is a Python script that reads text data from an Excel file, translates Hindi text to English, and then converts both the Hindi and English text into audio files using Google Text-to-Speech (gTTS). The resulting audio files are saved in MP3 format.
+[![CI](https://github.com/jainiltailor/Text-to-Mp3-Convert/actions/workflows/ci.yml/badge.svg)](https://github.com/jainiltailor/Text-to-Mp3-Convert/actions/workflows/ci.yml)
+
+A command-line tool that reads text from a spreadsheet, translates it, and saves each row as spoken MP3 audio. It translates Hindi to English by default and supports other languages.
+
+Listen to a sample: [Hindi](examples/sample_hi.mp3) · [English](examples/sample_en.mp3)
 
 ## Features
 
-- **Read Data from Excel:** The script reads the text data from a specified Excel file.
-- **Translate Text:** The Hindi text is translated into English using the Google Translate API.
-- **Text-to-Speech Conversion:** Both the original Hindi text and the translated English text are converted to speech and saved as MP3 files.
-- **Naming Convention:** The MP3 files are named based on the row number and the name field from the Excel file, with a prefix to indicate the language (H for Hindi and E for English).
+- **Excel or CSV input**, with one or more target languages
+- **One bad row doesn't stop the rest:** each failure is reported with its row number
+- **Retries** when the network or Google's services fail temporarily
+- **Safe to re-run:** finished files are skipped, and a half-made file is never kept
 
-## Prerequisites
+## Install
 
-Before running the script, ensure you have the following Python packages installed:
-
-- `pandas`
-- `gTTS`
-- `googletrans==4.0.0-rc1`
-
-You can install these packages using `pip`:
+Needs Python 3.10 or later, and an internet connection when it runs.
 
 ```bash
-pip install pandas gtts googletrans==4.0.0-rc1
+git clone https://github.com/jainiltailor/Text-to-Mp3-Convert.git
+cd Text-to-Mp3-Convert
+python -m pip install .
 ```
 
-## How to Use
+## Usage
 
-1. **Prepare the Excel File:**
-   - Ensure your Excel file (e.g., `source.xlsx`) contains at least two columns: `No`, `Name`, and `Information`.
-   - The `No` column should have a unique identifier (e.g., a serial number).
-   - The `Name` column should contain the name you want to associate with the audio files.
-   - The `Information` column should contain the Hindi text that needs to be converted and translated.
+```bash
+# Hindi to English, saved in ./output
+text-to-mp3 examples/sample.xlsx
 
-2. **Run the Script:**
-   - Place the Excel file in the same directory as your script.
-   - Run the Python script:
+# Hindi to English and Gujarati, saved in ./audio
+text-to-mp3 examples/sample.xlsx --target en gu -o audio
+```
 
-   ```bash
-   python script_name.py
-   ```
+If the command isn't found, use `python -m text_to_mp3` instead.
 
-3. **Output:**
-   - The script will generate two MP3 files for each row in the Excel file:
-     - `NoHName.mp3`: The Hindi version of the text.
-     - `NoEName.mp3`: The English version of the translated text.
+The spreadsheet needs these three columns, in any order:
 
-   For example, if `No` is `1` and `Name` is `Example`, the output files will be `1HExample.mp3` and `1EExample.mp3`.
+| No | Name | Information |
+|---|---|---|
+| 1 | Gujarat | गुजरात, भारत का एक प्रमुख राज्य है |
 
-## Example
+That row makes `1_Gujarat_hi.mp3` and `1_Gujarat_en.mp3`.
 
-Suppose your `source.xlsx` file has the following data:
+| Option | Default | Description |
+|---|---|---|
+| `-o`, `--output` | `output` | Output folder |
+| `--source` | `hi` | Language of the text |
+| `--target` | `en` | Languages to translate into; leave empty for none |
+| `--overwrite` | off | Remake files that already exist |
 
-| 0  | Sample | गुजरात, भारत का एक प्रमुख राज्य है जो अपनी ऐतिहासिक, सांस्कृतिक, और प्राकृतिक सुंदरता के लिए प्रसिद्ध है। यहां की प्रमुख विशेषताएं हैं विश्व प्रसिद्ध सोमनाथ और द्वारका मंदिर, गिर वन्य जीव अभयारण्य (एशिया का सबसे बड़ा), रणनी की वाव, और राणी की वाव जैसे ऐतिहासिक स्थल। गुजरात का मौसम गर्मियों में शांति और सर्दियों में मिलने वाली सूर्यास्त की अद्वितीय अनुभूति के लिए उत्तम है। यहां की स्थानीय खाना और भोजन, जैसे कि ढोकला, कांदा भजी, और धोकली विशेष पसंदीदा हैं। गुजरात की प्राकृतिक सुंदरता, सांस्कृतिक विविधता, और उनकी विश्वस्तरीय खासियतों ने इसे एक प्रमुख पर्यटन और व्यापारिक राज्य बना दिया है। यहां की समृद्ध इतिहास, संस्कृति, और विभिन्नता ने भारतीय और विदेशी पर्यटकों को खींचा है। गुजरात का दर्शन करना एक साहसिक और विविध अनुभव है, जो पर्यटकों को इस भारतीय राज्य की रमणीयता, धरोहर, और संस्कृति का अद्वितीय दर्शन प्रदान करता है।
+| Exit code | Meaning |
+|---|---|
+| `0` | Every file was made or already existed |
+| `1` | Some files failed |
+| `2` | Bad options or input file |
 
-After running the script, you will get the following files:
+## How it works
 
-- `0HSample.mp3` (Hindi audio)
-- `0ESample.mp3` (English audio)
+```mermaid
+flowchart LR
+    S[Spreadsheet] --> R[reader<br/>checks rows]
+    R --> C[converter<br/>one file per language]
+    C --> T[services<br/>Google Translate and gTTS]
+    T --> M[MP3 files]
+```
 
-## Contributing
+- **The network code is in one module.** The converter receives its translate and speak functions, so the tests use fakes and need no internet.
+- **Files are written under a temporary name first.** An interrupted run can't leave a broken MP3 that the next run would skip.
+- **Only temporary errors are retried.** A lost connection may recover; text that is too long won't.
 
-If you want to contribute to this project, feel free to fork the repository and submit a pull request. Any contributions, whether big or small, are welcome!
+## Limitations
 
-## License
+- It uses Google's free, unofficial endpoints through [deep-translator](https://pypi.org/project/deep-translator/) and [gTTS](https://pypi.org/project/gTTS/), which may limit heavy use.
+- Only rows under 5,000 characters can be translated.
 
-This project is licensed under the MIT License. See the `LICENSE` file for more details.
+## Development
 
-## Acknowledgments
+```bash
+python -m pip install -e ".[dev]"
+pytest
+ruff check .
+ruff format .
+```
 
-- This project uses the [Google Translate API](https://pypi.org/project/googletrans/) for text translation.
-- The [gTTS library](https://pypi.org/project/gTTS/) is used for converting text to speech.
+## Licence
+
+[MIT](LICENSE)
